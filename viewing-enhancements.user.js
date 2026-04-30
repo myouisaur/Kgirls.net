@@ -1,15 +1,15 @@
 // ==UserScript==
-// @name         [Kgirls.net] Media Viewport Fitter
+// @name         [Kgirls.net] Viewing Enhancements
 // @namespace    https://github.com/myouisaur/Kgirls.net
 // @icon         https://www.kgirls.net/files/attach/xeicon/favicon.ico
-// @version      3.0
-// @description  Automatically scales down media files inside the main content div to fit the browser window.
+// @version      7.0
+// @description  Automatically scales down media files inside the main content div to fit the browser window, custom navigation, and smart auto-play function.
 // @author       Xiv
 // @match        *://*.kgirls.net/*
 // @grant        GM_addStyle
 // @run-at       document-idle
-// @updateURL    https://myouisaur.github.io/Kgirls.net/media-fit-to-screen.user.js
-// @downloadURL  https://myouisaur.github.io/Kgirls.net/media-fit-to-screen.user.js
+// @updateURL    https://myouisaur.github.io/Kgirls.net/viewing-enhancements.user.js
+// @downloadURL  https://myouisaur.github.io/Kgirls.net/viewing-enhancements.user.js
 // ==/UserScript==
 
 (function() {
@@ -19,7 +19,6 @@
     // 1. BULLETPROOF STYLES
     // ============================================================================
     const STYLES = `
-        /* Main Media Resizing */
         .main_content .ues-media-fit {
             max-height: 98vh !important;
             max-width: 98vw !important;
@@ -32,7 +31,6 @@
             display: block !important;
         }
 
-        /* TikTok Style Navigation UI */
         #ues-media-nav {
             position: fixed !important;
             right: 24px !important;
@@ -51,23 +49,23 @@
             width: 48px !important;
             height: 48px !important;
             border-radius: 50% !important;
-            background-color: rgba(30, 30, 30, 0.85) !important;
+            background-color: #262626 !important;
             color: #ffffff !important;
-            border: 1px solid rgba(255, 255, 255, 0.1) !important;
+            border: none !important;
             display: flex !important;
             align-items: center !important;
             justify-content: center !important;
             cursor: pointer !important;
-            transition: all 0.2s ease !important;
-            backdrop-filter: blur(4px) !important;
-            -webkit-backdrop-filter: blur(4px) !important;
+            transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
             padding: 0 !important;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.3) !important;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2) !important;
         }
 
         .ues-nav-btn:hover {
-            background-color: rgba(60, 60, 60, 0.95) !important;
-            transform: scale(1.05) !important;
+            background-color: #ff4b72 !important;
+            color: #ffffff !important;
+            transform: translateY(-2px) scale(1.05) !important;
+            box-shadow: 0 6px 16px rgba(255, 75, 114, 0.4) !important;
         }
 
         .ues-nav-btn svg {
@@ -80,24 +78,20 @@
             stroke-linejoin: round !important;
         }
 
-        /* Counter Pill */
         #ues-media-counter {
-            background-color: rgba(30, 30, 30, 0.85) !important;
+            background-color: #262626 !important;
             color: #ffffff !important;
             font-family: system-ui, -apple-system, sans-serif !important;
-            font-size: 13px !important;
+            font-size: 14px !important;
             font-weight: 600 !important;
-            padding: 4px 12px !important;
+            padding: 6px 16px !important;
             border-radius: 20px !important;
-            border: 1px solid rgba(255, 255, 255, 0.1) !important;
-            backdrop-filter: blur(4px) !important;
-            -webkit-backdrop-filter: blur(4px) !important;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.3) !important;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2) !important;
             pointer-events: auto !important;
             user-select: none !important;
-            min-width: 48px !important;
+            min-width: 54px !important;
             text-align: center !important;
-            box-sizing: border-box !important;
+            letter-spacing: 0.5px !important;
         }
     `;
 
@@ -110,40 +104,92 @@
     }
 
     // ============================================================================
-    // 2. TIKTOK SCROLL LOGIC & UI INJECTION
+    // 2. SMOOTH SCROLL ENGINE
+    // ============================================================================
+
+    function customSmoothScroll(targetY) {
+        const startY = window.pageYOffset;
+        const distance = targetY - startY;
+        const duration = 500;
+        let start = null;
+
+        function step(timestamp) {
+            if (!start) start = timestamp;
+            const progress = timestamp - start;
+            const time = Math.min(progress / duration, 1);
+            const ease = 1 - Math.pow(1 - time, 3);
+            window.scrollTo(0, startY + (distance * ease));
+            if (progress < duration) {
+                requestAnimationFrame(step);
+            }
+        }
+        requestAnimationFrame(step);
+    }
+
+    // ============================================================================
+    // 3. NAVIGATION LOGIC
     // ============================================================================
 
     let updateTimeout;
 
-    // Dynamically updates the "4 / 10" counter text based on scroll position
     function updateCounter() {
         const mediaElements = document.querySelectorAll('.main_content .ues-media-fit');
         const counterEl = document.getElementById('ues-media-counter');
-
         if (!counterEl || mediaElements.length === 0) return;
 
         const centerLine = window.innerHeight / 2;
         let closestIndex = 0;
         let minDistance = Infinity;
 
-        // Find which item is currently occupying the center of the screen
         mediaElements.forEach((el, index) => {
             const rect = el.getBoundingClientRect();
             const elCenter = rect.top + (rect.height / 2);
             const distance = Math.abs(elCenter - centerLine);
-
             if (distance < minDistance) {
                 minDistance = distance;
                 closestIndex = index;
             }
         });
-
         counterEl.textContent = `${closestIndex + 1} / ${mediaElements.length}`;
     }
 
+    function navigateMedia(direction) {
+        const mediaElements = Array.from(document.querySelectorAll('.main_content .ues-media-fit'));
+        if (mediaElements.length === 0) return false;
+
+        const centerLine = window.innerHeight / 2;
+        let targetElement = null;
+
+        if (direction === 'down') {
+            targetElement = mediaElements.find(el => {
+                const rect = el.getBoundingClientRect();
+                const elCenter = rect.top + (rect.height / 2);
+                return elCenter > centerLine + 25;
+            });
+        } else if (direction === 'up') {
+            targetElement = [...mediaElements].reverse().find(el => {
+                const rect = el.getBoundingClientRect();
+                const elCenter = rect.top + (rect.height / 2);
+                return elCenter < centerLine - 25;
+            });
+        }
+
+        if (targetElement) {
+            const rect = targetElement.getBoundingClientRect();
+            const targetY = rect.top + window.pageYOffset - (window.innerHeight / 2) + (rect.height / 2);
+            customSmoothScroll(targetY);
+            return true;
+        }
+        return false;
+    }
+
+    // ============================================================================
+    // 4. UI INJECTION & EVENTS
+    // ============================================================================
+
     function injectNavigationUI() {
         if (document.getElementById('ues-media-nav')) {
-            updateCounter(); // If UI already exists, just update the total count
+            updateCounter();
             return;
         }
 
@@ -153,7 +199,7 @@
         const btnUp = document.createElement('button');
         btnUp.className = 'ues-nav-btn';
         btnUp.innerHTML = `<svg viewBox="0 0 24 24"><path d="M18 15l-6-6-6 6"></path></svg>`;
-        btnUp.addEventListener('click', () => navigateMedia('up'));
+        btnUp.addEventListener('click', (e) => { e.preventDefault(); navigateMedia('up'); });
 
         const counter = document.createElement('div');
         counter.id = 'ues-media-counter';
@@ -162,125 +208,104 @@
         const btnDown = document.createElement('button');
         btnDown.className = 'ues-nav-btn';
         btnDown.innerHTML = `<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"></path></svg>`;
-        btnDown.addEventListener('click', () => navigateMedia('down'));
+        btnDown.addEventListener('click', (e) => { e.preventDefault(); navigateMedia('down'); });
 
         navContainer.appendChild(btnUp);
         navContainer.appendChild(counter);
         navContainer.appendChild(btnDown);
         document.body.appendChild(navContainer);
 
-        // Attach highly efficient scroll listener for the counter
         window.addEventListener('scroll', () => {
             if (updateTimeout) cancelAnimationFrame(updateTimeout);
             updateTimeout = requestAnimationFrame(updateCounter);
         }, { passive: true });
 
-        window.addEventListener('resize', updateCounter, { passive: true });
-
         updateCounter();
     }
 
-    function navigateMedia(direction) {
-        const mediaElements = Array.from(document.querySelectorAll('.main_content .ues-media-fit'));
-        if (mediaElements.length === 0) return;
+    window.addEventListener('keydown', (e) => {
+        if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) || e.target.isContentEditable) return;
 
-        const centerLine = window.innerHeight / 2;
-        let targetElement = null;
+        let direction = null;
+        if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') direction = 'up';
+        if (e.key === 'ArrowDown' || e.key === 'ArrowRight') direction = 'down';
 
-        // SPATIAL LOGIC: Instead of guessing the closest index, we physically
-        // look for the very next element that rests beyond our viewport's center.
-        // We use a 10px buffer so it doesn't get stuck on an already-centered image.
-        if (direction === 'down') {
-            targetElement = mediaElements.find(el => {
-                const rect = el.getBoundingClientRect();
-                const elCenter = rect.top + (rect.height / 2);
-                return elCenter > centerLine + 10;
-            });
-        } else if (direction === 'up') {
-            // We reverse the array to find the *last* element positioned above the center
-            targetElement = [...mediaElements].reverse().find(el => {
-                const rect = el.getBoundingClientRect();
-                const elCenter = rect.top + (rect.height / 2);
-                return elCenter < centerLine - 10;
-            });
+        if (direction && navigateMedia(direction)) {
+            e.preventDefault();
         }
-
-        if (targetElement) {
-            targetElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
-    }
+    });
 
     // ============================================================================
-    // 3. CORE EVALUATION LOGIC
+    // 5. EVALUATION & OBSERVATION
     // ============================================================================
 
     function evaluateAndTag(element) {
-        if (!element.closest('.main_content')) return;
-        if (element.dataset.uesEvaluated) return;
-
+        if (!element.closest('.main_content') || element.dataset.uesEvaluated) return;
         element.dataset.uesEvaluated = 'pending';
 
         const checkSize = () => {
-            try {
-                let naturalH = 0;
-                let naturalW = 0;
+            let naturalH = (element.tagName === 'IMG') ? element.naturalHeight : element.videoHeight;
+            let naturalW = (element.tagName === 'IMG') ? element.naturalWidth : element.videoWidth;
 
-                if (element.tagName === 'IMG') {
-                    naturalH = element.naturalHeight;
-                    naturalW = element.naturalWidth;
-                } else if (element.tagName === 'VIDEO') {
-                    naturalH = element.videoHeight;
-                    naturalW = element.videoWidth;
-                }
+            if (naturalH > 250 || naturalW > 250) {
+                element.classList.add('ues-media-fit');
+                injectNavigationUI();
 
-                if (naturalH > 250 || naturalW > 250) {
-                    element.classList.add('ues-media-fit');
-                    injectNavigationUI();
-                }
-
-                element.dataset.uesEvaluated = 'done';
-            } catch (e) {}
+                // Trigger visibility optimization if it's a video
+                if (element.tagName === 'VIDEO') optimizeMediaVisibility(element);
+            }
+            element.dataset.uesEvaluated = 'done';
         };
 
-        if ((element.tagName === 'IMG' && element.complete) ||
-            (element.tagName === 'VIDEO' && element.readyState >= 1)) {
+        if ((element.tagName === 'IMG' && element.complete) || (element.tagName === 'VIDEO' && element.readyState >= 1)) {
             checkSize();
         } else {
             element.addEventListener(element.tagName === 'IMG' ? 'load' : 'loadedmetadata', checkSize, { once: true });
         }
     }
 
-    // ============================================================================
-    // 4. MUTATION OBSERVER
-    // ============================================================================
-
     function initObserver() {
         const mainContainer = document.querySelector('.main_content');
         if (!mainContainer) return;
+        mainContainer.querySelectorAll('img, video').forEach(evaluateAndTag);
 
-        const existingMedia = mainContainer.querySelectorAll('img, video');
-        existingMedia.forEach(evaluateAndTag);
-
-        const observer = new MutationObserver((mutations) => {
+        new MutationObserver((mutations) => {
             for (const mutation of mutations) {
                 for (const node of mutation.addedNodes) {
                     if (node.nodeType === Node.ELEMENT_NODE) {
-                        if (node.tagName === 'IMG' || node.tagName === 'VIDEO') {
-                            evaluateAndTag(node);
-                        }
-                        const nestedMedia = node.querySelectorAll('img, video');
-                        nestedMedia.forEach(evaluateAndTag);
+                        if (node.tagName === 'IMG' || node.tagName === 'VIDEO') evaluateAndTag(node);
+                        node.querySelectorAll('img, video').forEach(evaluateAndTag);
                     }
                 }
             }
-        });
-
-        observer.observe(mainContainer, { childList: true, subtree: true });
+        }).observe(mainContainer, { childList: true, subtree: true });
     }
 
     // ============================================================================
-    // 5. INITIALIZATION
+    // 6. VIEWPORT AUTOPLAY MANAGER (CPU/Memory Optimization)
     // ============================================================================
+
+    const visibilityObserver = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+            const video = entry.target;
+            if (entry.isIntersecting) {
+                const playPromise = video.play();
+                if (playPromise !== undefined) {
+                    playPromise.catch(() => { /* Auto-play block handle */ });
+                }
+            } else {
+                video.pause();
+            }
+        });
+    }, { threshold: 0.15 });
+
+    function optimizeMediaVisibility(element) {
+        if (element.tagName === 'VIDEO' && !element.dataset.uesOptimized) {
+            element.dataset.uesOptimized = 'true';
+            element.removeAttribute('autoplay'); // Stop browser aggressive autoplay
+            visibilityObserver.observe(element);
+        }
+    }
 
     const checkExist = setInterval(() => {
         if (document.querySelector('.main_content')) {

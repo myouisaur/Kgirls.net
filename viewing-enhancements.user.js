@@ -2,7 +2,7 @@
 // @name         [Kgirls.net] Viewing Enhancements
 // @namespace    https://github.com/myouisaur/Kgirls.net
 // @icon         https://www.kgirls.net/files/attach/xeicon/favicon.ico
-// @version      7.0
+// @version      7.1
 // @description  Automatically scales down media files inside the main content div to fit the browser window, custom navigation, and smart auto-play function.
 // @author       Xiv
 // @match        *://*.kgirls.net/*
@@ -20,15 +20,29 @@
     // ============================================================================
     const STYLES = `
         .main_content .ues-media-fit {
-            max-height: 98vh !important;
-            max-width: 98vw !important;
             object-fit: contain !important;
             box-sizing: border-box !important;
-            height: auto !important;
-            width: auto !important;
             margin-left: auto !important;
             margin-right: auto !important;
             display: block !important;
+        }
+
+        /* Wide media (width > height): respect parent container width first,
+           still cap at 98vh so it never overflows vertically either. */
+        .main_content .ues-media-fit.ues-wide {
+            max-width: 100% !important;
+            max-height: 98vh !important;
+            width: 100% !important;
+            height: auto !important;
+        }
+
+        /* Tall / square media (height >= width): cap height first,
+           fall back to 98vw so it never overflows horizontally either. */
+        .main_content .ues-media-fit.ues-tall {
+            max-height: 98vh !important;
+            max-width: 98vw !important;
+            height: auto !important;
+            width: auto !important;
         }
 
         #ues-media-nav {
@@ -249,6 +263,16 @@
 
             if (naturalH > 250 || naturalW > 250) {
                 element.classList.add('ues-media-fit');
+
+                // Apply aspect-ratio-aware sizing class:
+                // Wide media respects the parent container width (avoids overflow/cropping).
+                // Tall/square media respects the viewport height as before.
+                if (naturalW > naturalH) {
+                    element.classList.add('ues-wide');
+                } else {
+                    element.classList.add('ues-tall');
+                }
+
                 injectNavigationUI();
 
                 // Trigger visibility optimization if it's a video
